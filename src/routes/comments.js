@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { query } from "../db/pool.js";
-import { requireAdmin } from "../middleware/auth.js";
+import { PUBLIC_NEWS_PREDICATE } from "../lib/publish.js";
+import { optionalStaff, requireAdmin } from "../middleware/auth.js";
 
 const router = Router({ mergeParams: true });
 
@@ -47,14 +48,21 @@ function countComments(nodes) {
   );
 }
 
-async function getNewsIdBySlug(slug) {
-  const { rows } = await query(`SELECT id FROM news WHERE slug = $1`, [slug]);
+async function getNewsIdBySlug(slug, staff) {
+  const { rows } = await query(
+    `SELECT n.id FROM news n
+     WHERE n.slug = $1
+       AND ($2::boolean OR ${PUBLIC_NEWS_PREDICATE})`,
+    [slug, Boolean(staff)]
+  );
   return rows[0]?.id || null;
 }
 
+router.use(optionalStaff);
+
 router.get("/", async (req, res) => {
   try {
-    const newsId = await getNewsIdBySlug(req.params.slug);
+    const newsId = await getNewsIdBySlug(req.params.slug, req.user);
     if (!newsId) {
       return res.status(404).json({ data: null, error: "Мэдээ олдсонгүй" });
     }
@@ -82,7 +90,7 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const newsId = await getNewsIdBySlug(req.params.slug);
+    const newsId = await getNewsIdBySlug(req.params.slug, req.user);
     if (!newsId) {
       return res.status(404).json({ data: null, error: "Мэдээ олдсонгүй" });
     }
@@ -151,7 +159,7 @@ router.delete("/:id", ...requireAdmin, async (req, res) => {
       return res.status(400).json({ data: null, error: "Буруу ID" });
     }
 
-    const newsId = await getNewsIdBySlug(req.params.slug);
+    const newsId = await getNewsIdBySlug(req.params.slug, req.user);
     if (!newsId) {
       return res.status(404).json({ data: null, error: "Мэдээ олдсонгүй" });
     }

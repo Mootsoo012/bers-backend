@@ -3,6 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import "dotenv/config";
 import { pool } from "./pool.js";
+import { applyMigrations, backfillPublishedTime } from "./migrate.js";
 import { hashPassword, ROLES } from "../lib/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,40 +71,16 @@ async function seedAds(client) {
 }
 
 async function run() {
-  const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   const seed = fs.readFileSync(path.join(__dirname, "seed.sql"), "utf8");
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(schema);
-    await client.query(
-      `ALTER TABLE news ADD COLUMN IF NOT EXISTS author_image TEXT NOT NULL DEFAULT ''`
-    );
-    await client.query(
-      `ALTER TABLE users ADD COLUMN IF NOT EXISTS image TEXT NOT NULL DEFAULT ''`
-    );
-    await client.query(
-      `ALTER TABLE comments ADD COLUMN IF NOT EXISTS parent_id INT`
-    );
-    await client.query(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint WHERE conname = 'comments_parent_id_fkey'
-        ) THEN
-          ALTER TABLE comments
-            ADD CONSTRAINT comments_parent_id_fkey
-            FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE;
-        END IF;
-      END $$;
-    `);
-    await client.query(
-      `CREATE INDEX IF NOT EXISTS idx_comments_parent_id ON comments(parent_id)`
-    );
+    await applyMigrations(client);
     await client.query(seed);
     await seedAdmin(client);
     await seedAds(client);
+    await backfillPublishedTime(client);
     await client.query("COMMIT");
     console.log("Database schema + seed OK");
   } catch (err) {

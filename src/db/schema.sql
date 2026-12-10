@@ -9,18 +9,26 @@ CREATE TABLE IF NOT EXISTS categories (
 );
 
 CREATE TABLE IF NOT EXISTS news (
-  id           SERIAL PRIMARY KEY,
-  slug         TEXT NOT NULL UNIQUE,
-  category_id  INT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
-  title        TEXT NOT NULL,
-  summary      TEXT NOT NULL DEFAULT '',
-  content      TEXT NOT NULL DEFAULT '',
-  author       TEXT NOT NULL DEFAULT '',
-  author_image TEXT NOT NULL DEFAULT '',
-  image        TEXT NOT NULL DEFAULT '',
-  published_at DATE NOT NULL DEFAULT CURRENT_DATE,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id             SERIAL PRIMARY KEY,
+  slug           TEXT NOT NULL UNIQUE,
+  category_id    INT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+  title          TEXT NOT NULL,
+  summary        TEXT NOT NULL DEFAULT '',
+  content        TEXT NOT NULL DEFAULT '',
+  author         TEXT NOT NULL DEFAULT '',
+  author_image   TEXT NOT NULL DEFAULT '',
+  image          TEXT NOT NULL DEFAULT '',
+  published_at   DATE NOT NULL DEFAULT CURRENT_DATE,
+  publish_at     TIMESTAMPTZ,
+  published_time TIMESTAMPTZ,
+  status         TEXT NOT NULL DEFAULT 'published',
+  views          INTEGER NOT NULL DEFAULT 0,
+  key_points     JSONB NOT NULL DEFAULT '[]'::jsonb,
+  featured_until TIMESTAMPTZ,
+  featured_at    TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT news_status_check CHECK (status IN ('draft', 'published'))
 );
 
 CREATE TABLE IF NOT EXISTS users (
