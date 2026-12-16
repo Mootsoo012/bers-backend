@@ -77,7 +77,28 @@ describe("mapNews", () => {
     assert.equal(news.published, false);
     assert.equal(news.views, 0);
     assert.deepEqual(news.keyPoints, []);
+    assert.equal(news.titleEn, null);
+    assert.equal(news.summaryEn, null);
+    assert.equal(news.contentEn, null);
+    assert.equal(news.keyPointsEn, null);
     assert.equal(news.featuredUntil, "2026-12-20T00:00:00.000Z");
     assert.equal(news.featuredAt, "2026-12-09T00:00:00.000Z");
+  });
+
+  it("returns stored English fields beside the Mongolian article", () => {
+    const news = mapNews(
+      row({
+        title_en: "English title",
+        summary_en: "English summary",
+        content_en: "English body",
+        key_points_en: ["One", " Two "],
+      })
+    );
+    assert.equal(news.title, "Гарчиг");
+    assert.equal(news.titleEn, "English title");
+    assert.equal(news.summaryEn, "English summary");
+    assert.equal(news.contentEn, "English body");
+    assert.deepEqual(news.keyPointsEn, ["One", "Two"]);
+    assert.deepEqual(news.keyPoints, ["Нэг", "Хоёр"]);
   });
 });
