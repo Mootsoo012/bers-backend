@@ -58,9 +58,10 @@ Roles:
 | GET | `/api/news?status=draft` | Drafts. Staff only; anonymous callers get an empty list. |
 | GET | `/api/news?includeScheduled=1` | Staff also see articles whose `publishAt` is still in the future. |
 | GET | `/api/news/popular?limit=5` | Popular / latest public news |
-| GET | `/api/news/:slug` | One public article. Staff also receive drafts and scheduled articles. |
+| GET | `/api/news/:slug` | One public article. Staff also receive drafts and scheduled articles. `:slug` may also be the numeric id. |
 | POST | `/api/news` | Create article (staff) |
-| PUT | `/api/news/:slug` | Update article (staff) |
+| PUT | `/api/news/:slug` | Update article (staff). `:slug` may also be the numeric id. |
+| PATCH | `/api/news/:slug` | Partial update (staff). Send only the fields to change. `:slug` may also be the numeric id. |
 | DELETE | `/api/news/:slug` | Delete article (staff) |
 | POST | `/api/news/:slug/view` | Count one public view. No auth. |
 | PUT | `/api/news/:slug/feature` | Set or clear the home-hero pin (staff) |
@@ -82,7 +83,11 @@ List responses include `meta.statusFilter` of `"published"` or `"draft"`.
   "publishAt": "2026-12-08T16:00:00.000Z",
   "status": "published",
   "published": true,
-  "keyPoints": ["Эхний санаа", "Хоёр дахь санаа"]
+  "keyPoints": ["Эхний санаа", "Хоёр дахь санаа"],
+  "titleEn": "Headline",
+  "summaryEn": "Short English summary",
+  "contentEn": "English body",
+  "keyPointsEn": ["First point", "Second point"]
 }
 ```
 
@@ -92,13 +97,17 @@ List responses include `meta.statusFilter` of `"published"` or `"draft"`.
 
 `keyPoints` is an array of strings, or one string with a point per line. It is returned on the article. Omit it on update to leave the stored points unchanged.
 
+`titleEn`, `summaryEn`, `contentEn`, and `keyPointsEn` are optional English copies stored beside the Mongolian fields. They are returned on list and detail. Omit them and the stored Mongolian text and any English already saved stay as they are. `null` or `""` clears that English field. `keyPointsEn` uses the same array or one-point-per-line string as `keyPoints`. Existing rows stay `null` until a translation is saved.
+
+`PATCH /api/news/:slug` (or `PATCH /api/news/:id`) updates only the keys present in the body, so an article can be backfilled with English fields without resending the Mongolian title, summary, content, or key points. `PUT` still requires `slug`, `categorySlug`, and `title`. Omitting the English keys on `PUT` leaves them in place.
+
 `PUT /api/news/:slug/feature` with `{ "featuredUntil": "<ISO>", "featuredAt": "<ISO>" }` pins the article on the home hero until that time. Send nulls to unpin. The same fields come back on list and detail.
 
 `POST /api/news/:slug/view` increments `views`. The counter is included on news responses, including the admin list. Drafts and not-yet-public articles are not counted.
 
 ### Migrations
 
-Starting the API (`npm start` or `npm run dev`) applies idempotent migrations before it listens: new columns use `ADD COLUMN IF NOT EXISTS` and safe defaults (`status` defaults to `published`, `views` to `0`). The same startup pass rewrites stored `http://bers.mn/` and `http://www.bers.mn/` prefixes to `https://www.bers.mn/` on news images, ad images, and user and author avatars. A deploy or restart is enough.
+Starting the API (`npm start` or `npm run dev`) applies idempotent migrations before it listens: new columns use `ADD COLUMN IF NOT EXISTS` and safe defaults (`status` defaults to `published`, `views` to `0`). `title_en`, `summary_en`, `content_en`, and `key_points_en` are nullable with no default, so existing rows stay `NULL` and the add does not rewrite the table. The same startup pass rewrites stored `http://bers.mn/` and `http://www.bers.mn/` prefixes to `https://www.bers.mn/` on news images, ad images, and user and author avatars. A deploy or restart is enough. Running the migration twice is a no-op.
 
 Upload URLs are always `https`. Set `PUBLIC_BASE_URL` to override the origin. When it is unset, uploads use `https://www.bers.mn`. `PORT` and `DATABASE_URL` are unchanged.
 

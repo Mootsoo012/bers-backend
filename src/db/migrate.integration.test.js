@@ -96,11 +96,32 @@ test("migrations upgrade an old database and the news API matches the client", a
       "status",
       "views",
       "key_points",
+      "title_en",
+      "summary_en",
+      "content_en",
+      "key_points_en",
       "featured_until",
       "featured_at",
     ]) {
       assert.ok(names.has(name), `missing column ${name}`);
     }
+
+    const englishColumns = await pool.query(
+      `SELECT column_name, is_nullable, data_type
+       FROM information_schema.columns
+       WHERE table_name = 'news'
+         AND column_name IN ('title_en', 'summary_en', 'content_en', 'key_points_en')
+       ORDER BY column_name`
+    );
+    assert.deepEqual(
+      englishColumns.rows.map((row) => [row.column_name, row.is_nullable, row.data_type]),
+      [
+        ["content_en", "YES", "text"],
+        ["key_points_en", "YES", "jsonb"],
+        ["summary_en", "YES", "text"],
+        ["title_en", "YES", "text"],
+      ]
+    );
 
     const legacyRow = await pool.query(
       `SELECT title, status, views, key_points, publish_at, published_time, created_at
@@ -115,6 +136,15 @@ test("migrations upgrade an old database and the news API matches the client", a
       new Date(legacyRow.rows[0].published_time).toISOString(),
       new Date(legacyRow.rows[0].created_at).toISOString()
     );
+    const legacyEnglish = await pool.query(
+      `SELECT title_en, summary_en, content_en, key_points_en, title
+       FROM news WHERE slug = 'legacy-story'`
+    );
+    assert.equal(legacyEnglish.rows[0].title, "Хуучин мэдээ");
+    assert.equal(legacyEnglish.rows[0].title_en, null);
+    assert.equal(legacyEnglish.rows[0].summary_en, null);
+    assert.equal(legacyEnglish.rows[0].content_en, null);
+    assert.equal(legacyEnglish.rows[0].key_points_en, null);
 
     const { hashPassword, createSession } = await import("../lib/auth.js");
     const passwordHash = await hashPassword("test-pass");
@@ -188,6 +218,10 @@ test("migrations upgrade an old database and the news API matches the client", a
     assert.equal(live.json.data.views, 0);
     assert.equal(live.json.data.featuredUntil, null);
     assert.equal(Object.hasOwn(live.json.data, "featuredAt"), true);
+    assert.equal(live.json.data.titleEn, null);
+    assert.equal(live.json.data.summaryEn, null);
+    assert.equal(live.json.data.contentEn, null);
+    assert.equal(live.json.data.keyPointsEn, null);
 
     const draft = await call("/api/news", {
       method: "POST",
@@ -243,6 +277,10 @@ test("migrations upgrade an old database and the news API matches the client", a
     assert.equal(legacy.date, "2026-07-20");
     assert.equal(legacy.views, 0);
     assert.deepEqual(legacy.keyPoints, []);
+    assert.equal(legacy.titleEn, null);
+    assert.equal(legacy.summaryEn, null);
+    assert.equal(legacy.contentEn, null);
+    assert.equal(legacy.keyPointsEn, null);
 
     const anonDrafts = await call("/api/news?status=draft&limit=1");
     assert.equal(anonDrafts.status, 200);
@@ -346,6 +384,102 @@ test("migrations upgrade an old database and the news API matches the client", a
     assert.equal(keptPoints.status, 200);
     assert.deepEqual(keptPoints.json.data.keyPoints, ["Нэг", "Хоёр"]);
     assert.equal(keptPoints.json.data.publishAt, null);
+    assert.equal(keptPoints.json.data.titleEn, null);
+    assert.equal(keptPoints.json.data.keyPointsEn, null);
+
+    const bilingual = await call("/api/news", {
+      method: "POST",
+      token,
+      body: {
+        slug: "bilingual-story",
+        categorySlug: "law-policy",
+        title: "Хоёр хэл",
+        summary: "Товч",
+        content: "Агуулга",
+        keyPoints: ["Монгол"],
+        titleEn: "Two languages",
+        summaryEn: "Short",
+        contentEn: "Body",
+        keyPointsEn: ["English point"],
+      },
+    });
+    assert.equal(bilingual.status, 201);
+    assert.equal(bilingual.json.data.title, "Хоёр хэл");
+    assert.deepEqual(bilingual.json.data.keyPoints, ["Монгол"]);
+    assert.equal(bilingual.json.data.titleEn, "Two languages");
+    assert.equal(bilingual.json.data.summaryEn, "Short");
+    assert.equal(bilingual.json.data.contentEn, "Body");
+    assert.deepEqual(bilingual.json.data.keyPointsEn, ["English point"]);
+
+    const backfill = await call(`/api/news/${live.json.data.id}`, {
+      method: "PATCH",
+      token,
+      body: {
+        titleEn: "English title",
+        summaryEn: "English summary",
+        contentEn: "English body",
+        keyPointsEn: "One\nTwo",
+      },
+    });
+    assert.equal(backfill.status, 200);
+    assert.equal(backfill.json.data.title, "Шинэ");
+    assert.equal(backfill.json.data.summary, "Товч");
+    assert.equal(backfill.json.data.content, "Дэлгэрэнгүй");
+    assert.deepEqual(backfill.json.data.keyPoints, ["Нэг", "Хоёр"]);
+    assert.equal(backfill.json.data.slug, "live-story");
+    assert.equal(backfill.json.data.titleEn, "English title");
+    assert.equal(backfill.json.data.summaryEn, "English summary");
+    assert.equal(backfill.json.data.contentEn, "English body");
+    assert.deepEqual(backfill.json.data.keyPointsEn, ["One", "Two"]);
+
+    const byId = await call(`/api/news/${live.json.data.id}`);
+    assert.equal(byId.status, 200);
+    assert.equal(byId.json.data.slug, "live-story");
+    assert.equal(byId.json.data.titleEn, "English title");
+
+    const keptEnglish = await call("/api/news/live-story", {
+      method: "PUT",
+      token,
+      body: {
+        slug: "live-story",
+        categorySlug: "law-policy",
+        title: "Шинэ",
+        summary: "Товч",
+        content: "Дэлгэрэнгүй",
+      },
+    });
+    assert.equal(keptEnglish.status, 200);
+    assert.equal(keptEnglish.json.data.title, "Шинэ");
+    assert.deepEqual(keptEnglish.json.data.keyPoints, ["Нэг", "Хоёр"]);
+    assert.equal(keptEnglish.json.data.titleEn, "English title");
+    assert.deepEqual(keptEnglish.json.data.keyPointsEn, ["One", "Two"]);
+
+    const clearedTitle = await call("/api/news/live-story", {
+      method: "PATCH",
+      token,
+      body: { titleEn: null },
+    });
+    assert.equal(clearedTitle.status, 200);
+    assert.equal(clearedTitle.json.data.title, "Шинэ");
+    assert.equal(clearedTitle.json.data.titleEn, null);
+    assert.equal(clearedTitle.json.data.summaryEn, "English summary");
+    assert.deepEqual(clearedTitle.json.data.keyPointsEn, ["One", "Two"]);
+
+    const badPoints = await call("/api/news/live-story", {
+      method: "PATCH",
+      token,
+      body: { keyPointsEn: [{ text: "x" }] },
+    });
+    assert.equal(badPoints.status, 400);
+    const unchanged = await call("/api/news/live-story");
+    assert.equal(unchanged.json.data.title, "Шинэ");
+    assert.deepEqual(unchanged.json.data.keyPointsEn, ["One", "Two"]);
+
+    const anonPatch = await call("/api/news/live-story", {
+      method: "PATCH",
+      body: { titleEn: "Nope" },
+    });
+    assert.equal(anonPatch.status, 401);
 
     await pool.query(
       `UPDATE news
