@@ -35,3 +35,18 @@ export const requireStaff = [
   requireAuth,
   requireRole(ROLES.ADMIN, ROLES.PUBLISHER),
 ];
+
+/** Attach a staff user when the bearer token is valid. Never rejects the request. */
+export async function optionalStaff(req, _res, next) {
+  try {
+    const token = getBearerToken(req);
+    if (!token) return next();
+    const user = await getUserByToken(token);
+    if (user && (user.role === ROLES.ADMIN || user.role === ROLES.PUBLISHER)) {
+      req.user = user;
+    }
+  } catch (err) {
+    console.error(err);
+  }
+  next();
+}

@@ -3,6 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Router } from "express";
 import multer from "multer";
+import { uploadFileUrl } from "../lib/publicUrl.js";
 import { requireStaff } from "../middleware/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,8 +46,7 @@ router.post("/", ...requireStaff, (req, res) => {
       return res.status(400).json({ data: null, error: "Файл олдсонгүй" });
     }
 
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
-    const url = `${baseUrl}/uploads/${req.file.filename}`;
+    const url = uploadFileUrl(req.file.filename);
 
     res.status(201).json({
       data: {
