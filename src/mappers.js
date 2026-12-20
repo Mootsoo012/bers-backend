@@ -29,6 +29,11 @@ function mapKeyPoints(value) {
   return [];
 }
 
+function mapOptionalKeyPoints(value) {
+  if (value == null) return null;
+  return mapKeyPoints(value);
+}
+
 export function mapCategory(row) {
   return {
     id: row.id,
@@ -63,6 +68,10 @@ export function mapNews(row) {
     published: status === "published",
     views: Number.isInteger(views) && views >= 0 ? views : 0,
     keyPoints: mapKeyPoints(row.key_points),
+    titleEn: row.title_en ?? null,
+    summaryEn: row.summary_en ?? null,
+    contentEn: row.content_en ?? null,
+    keyPointsEn: mapOptionalKeyPoints(row.key_points_en),
     featuredUntil: isoDateTime(row.featured_until),
     featuredAt: isoDateTime(row.featured_at),
     category: row.category_name,

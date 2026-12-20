@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFeatureUpdate, readKeyPoints, readVisibility } from "./articleInput.js";
+import {
+  readEnglishFields,
+  readFeatureUpdate,
+  readKeyPoints,
+  readVisibility,
+} from "./articleInput.js";
 
 describe("readVisibility", () => {
   it("defaults existing clients to published when the field is omitted", () => {
@@ -59,6 +64,50 @@ describe("readKeyPoints", () => {
       value: [],
     });
     assert.equal(readKeyPoints({ keyPoints: [{ text: "x" }] }).error, "keyPoints буруу байна");
+  });
+});
+
+describe("readEnglishFields", () => {
+  it("leaves every English field untouched when the client omits them", () => {
+    assert.deepEqual(readEnglishFields({ title: "Гарчиг", keyPoints: ["Нэг"] }), {
+      titleEn: { provided: false, value: null },
+      summaryEn: { provided: false, value: null },
+      contentEn: { provided: false, value: null },
+      keyPointsEn: { provided: false, value: null },
+    });
+  });
+
+  it("reads text and the same point formats as keyPoints", () => {
+    assert.deepEqual(
+      readEnglishFields({
+        titleEn: "Title",
+        summaryEn: "Summary",
+        contentEn: "Body",
+        keyPointsEn: " One \n\nTwo\n",
+      }),
+      {
+        titleEn: { provided: true, value: "Title" },
+        summaryEn: { provided: true, value: "Summary" },
+        contentEn: { provided: true, value: "Body" },
+        keyPointsEn: { provided: true, value: ["One", "Two"] },
+      }
+    );
+    assert.deepEqual(readEnglishFields({ key_points_en: ["One"] }).keyPointsEn, {
+      provided: true,
+      value: ["One"],
+    });
+  });
+
+  it("clears a field with null or a blank string and rejects the wrong type", () => {
+    assert.equal(readEnglishFields({ titleEn: null }).titleEn.value, null);
+    assert.equal(readEnglishFields({ titleEn: "  " }).titleEn.value, null);
+    assert.equal(readEnglishFields({ summary_en: "" }).summaryEn.value, null);
+    assert.equal(readEnglishFields({ keyPointsEn: null }).keyPointsEn.value, null);
+    assert.equal(readEnglishFields({ titleEn: 1 }).error, "titleEn буруу байна");
+    assert.equal(
+      readEnglishFields({ keyPointsEn: [{ text: "x" }] }).error,
+      "keyPointsEn буруу байна"
+    );
   });
 });
 
